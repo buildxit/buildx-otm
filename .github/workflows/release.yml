@@ -1,0 +1,47 @@
+name: Release BuildX OTM PRO
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify version.json matches tag
+        shell: pwsh
+        run: |
+          $tagVer = "${{ github.ref_name }}".TrimStart("v")
+          $json = Get-Content -Raw version.json | ConvertFrom-Json
+          if ($json.version -ne $tagVer) {
+            Write-Error "version.json ($($json.version)) does not match tag ($tagVer)"
+            exit 1
+          }
+          Write-Host "Verified version.json matches tag v$tagVer"
+
+      - name: Prepare dist release asset
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" "dist/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "BuildX OTM PRO ${{ github.ref_name }}"
+          body_path: CHANGELOG.md
+          files: |
+            dist/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm
+            version.json

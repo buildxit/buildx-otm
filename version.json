@@ -1,0 +1,6 @@
+{
+  "version": "3.4.0",
+  "download_url": "https://github.com/buildxit/buildx-otm/releases/download/v3.4.0/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm",
+  "release_date": "2026-12-21",
+  "changelog": "- Dual-format e-GP Opening PDF import (Standard + TOR2 with repeating S. No & multi-line names)\n- PPR 2025 Schedule-18 SLT cut-off & 1.10x OCE screening alignment\n- Remember Username & Password persistence on login\n- Formula-safe Reset button on Data Sheet & hidden empty rank labels on Dashboard\n- GitHub auto-updater with full Saved Tenders, Data Sheet & LicenseData migration"
+}

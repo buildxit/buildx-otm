@@ -1,0 +1,23 @@
+Backups/
+BACKUP_*
+STAGED_*
+Check file/
+Release  - Master Copy/
+BD_OTM_Tender_Evaluation_*.xlsx
+dist/
+~$*.xlsm
+~$*.xlsx
+*.bak
+*.tmp
+*.log
+__pycache__/
+*.pyc
+.vscode/
+.env
+*secret*
+*key*.txt
+*license*.json
+BuildX_Admin_KeyGen.html
+*.pdf
+!docs/*.pdf
+_test_*
