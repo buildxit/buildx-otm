@@ -166,7 +166,7 @@ def main() -> None:
             if shp.Name == "btnCheckUpdates":
                 shp.Delete()
 
-        btn = ws_about.Shapes.AddShape(MSO_SHAPE_ROUNDED_RECT, 29.5, 334.8, 148.0, 28.0)
+        btn = ws_about.Shapes.AddShape(MSO_SHAPE_ROUNDED_RECT, 795.0, 7.0, 122.0, 24.0)
         btn.Name = "btnCheckUpdates"
         btn.Fill.Visible = True
         btn.Fill.Solid()
