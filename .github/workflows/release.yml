@@ -15,11 +15,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
       - name: Verify version.json matches tag
         shell: pwsh
         run: |
@@ -31,17 +26,24 @@ jobs:
           }
           Write-Host "Verified version.json matches tag v$tagVer"
 
-      - name: Prepare dist release asset
+      - name: Prepare versioned release directory & SHA256SUMS
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $tag = "${{ github.ref_name }}"
+          $relDir = "Releases/$tag"
+          New-Item -ItemType Directory -Force -Path $relDir | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          Copy-Item "BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" "$relDir/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" -Force
           Copy-Item "BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" "dist/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" -Force
+          $hash = (Get-FileHash "$relDir/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" -Algorithm SHA256).Hash.ToLower()
+          "$hash  BuildX_OTM_Tender_Evaluation_PRO_250.xlsm" | Out-File -Encoding utf8 "$relDir/SHA256SUMS.txt"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "BuildX OTM PRO ${{ github.ref_name }}"
+          name: "BuildX OTM ${{ github.ref_name }}"
           body_path: CHANGELOG.md
           files: |
-            dist/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm
+            Releases/${{ github.ref_name }}/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm
+            Releases/${{ github.ref_name }}/SHA256SUMS.txt
             version.json

@@ -2,6 +2,11 @@
 
 All notable changes to **BuildX OTM Tender Evaluation PRO (250 Bidders)** are documented in this file.
 
+## [3.5.0] - 2026-12-21
+### Added
+- **Consistent Print Header Branding:** Standardized `PageSetup` headers and print logo placement (`PrintObject = True`) across `Dashboard`, `Data Sheet`, and `Saved Tenders` showing `BuildX Engineering Ltd.`, `Choto Chowrasta, Patuakhali Sadar`, and `BuildX OTM Tender Evaluation System — v3.5.0`.
+- **Strict Fail-Closed Subscription Gate (`IsSubscriptionActive`):** Enforced active, non-expired, device-bound subscription checks on `Workbook_Open`, `Workbook_SheetActivate`, and core macro entry points (`ImportOpeningPDF`, `ExportDashboardPDF`, `ExportDataSheetPDF`, `SaveOrUpdateTender`, `ResetDataSheetInputsCore`, `NewBlankTender`).
+
 ## [3.4.0] - 2026-12-21
 ### Added
 - **In-App GitHub Auto-Updater (`modBuildX_Updater`):** Automatic non-blocking update check on startup, manual `Check for Updates` button on `About Us`, and `Update Now` / `Remind Later` modal (`frmUpdateNotice`) with detached `.vbs` replacement that migrates `Saved Tenders` (`Database`), active `Data Sheet` inputs, `LicenseData` activation state, and remembered login credentials.

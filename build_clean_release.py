@@ -67,9 +67,9 @@ def build_release(src_path: str = SRC_XLSM, out_path: str = DIST_XLSM) -> None:
         # 1. Strip demo/unsaved inputs on Data Sheet (preserve all formulas)
         ws_data = wb.Worksheets("Data Sheet")
         unprotect_any(ws_data)
-        ws_data.Range("C3:C6").ClearContents
-        ws_data.Range("B11:C260").ClearContents
-        ws_data.Range("E11:E260").ClearContents
+        ws_data.Range("C3:E6").ClearContents()
+        ws_data.Range("B11:C260").ClearContents()
+        ws_data.Range("E11:E260").ClearContents()
         protect_std(ws_data, allow_filter=True)
 
         # 2. Clear Database & Saved Tenders demo rows
@@ -107,7 +107,8 @@ def build_release(src_path: str = SRC_XLSM, out_path: str = DIST_XLSM) -> None:
         errors = []
         for sname, mr, mc in [
             ("Data Sheet", 260, 12),
-            ("Dashboard", 42, 8),
+            ("Evaluation Result", 42, 8),
+            ("Dashboard", 35, 10),
             ("Saved Tenders", 110, 8),
             ("Activation", 40, 10),
             ("About Us", 40, 12),
@@ -122,6 +123,7 @@ def build_release(src_path: str = SRC_XLSM, out_path: str = DIST_XLSM) -> None:
         ws_act.Visible = XL_SHEET_VISIBLE
         wb.Worksheets("About Us").Visible = XL_SHEET_VISIBLE
         wb.Worksheets("Dashboard").Visible = XL_SHEET_VERY_HIDDEN
+        wb.Worksheets("Evaluation Result").Visible = XL_SHEET_VERY_HIDDEN
         ws_data.Visible = XL_SHEET_VERY_HIDDEN
         ws_st.Visible = XL_SHEET_VERY_HIDDEN
         ws_lic.Visible = XL_SHEET_VERY_HIDDEN

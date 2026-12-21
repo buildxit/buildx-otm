@@ -130,9 +130,93 @@ Private Sub SetWorkSheetsVisibility(ByVal showSheets As Boolean)
     Dim vis As XlSheetVisibility
     vis = IIf(showSheets, xlSheetVisible, xlSheetVeryHidden)
     ThisWorkbook.Worksheets("Dashboard").Visible = vis
+    ThisWorkbook.Worksheets("Evaluation Result").Visible = vis
     ThisWorkbook.Worksheets("Data Sheet").Visible = vis
     ThisWorkbook.Worksheets("Saved Tenders").Visible = vis
+    On Error Resume Next
+    ThisWorkbook.Worksheets("Database").Visible = xlSheetVeryHidden
+    ThisWorkbook.Worksheets("LicenseData").Visible = xlSheetVeryHidden
+    On Error GoTo 0
 End Sub
+
+Public Sub ClearLocalLicenseRegistry()
+    On Error Resume Next
+    DeleteSetting REG_APP, REG_SEC
+    On Error GoTo 0
+End Sub
+
+Public Function IsSubscriptionActive(Optional ByVal showPrompt As Boolean = False) As Boolean
+    Dim wsLic As Worksheet
+    Dim devID As String, todayStr As String
+    Dim regLast As String, sheetLast As String, maxLast As String
+    Dim actKey As String, expStr As String, boundID As String
+    Dim regTrialExp As String, trialExp As String
+    Dim keySeq As Long, maxSeq As Long
+
+    On Error GoTo FailClosed
+    Set wsLic = ThisWorkbook.Worksheets("LicenseData")
+    devID = GetDeviceID()
+    todayStr = Format$(Date, "yyyymmdd")
+
+    regLast = Trim$(GetSetting(REG_APP, REG_SEC, "LastDate", ""))
+    sheetLast = Trim$(CStr(wsLic.Range("B4").Value))
+    maxLast = regLast
+    If sheetLast > maxLast Then maxLast = sheetLast
+    If maxLast <> "" And todayStr < maxLast Then GoTo FailClosed
+
+    boundID = UCase$(Trim$(CStr(wsLic.Range("B1").Value)))
+    actKey = UCase$(Trim$(CStr(wsLic.Range("B2").Value)))
+    expStr = Trim$(CStr(wsLic.Range("B3").Value))
+    maxSeq = GetMaxActiveSeq(wsLic)
+
+    If actKey = "" Then
+        Dim regBoundID As String, regActKey As String, regExpStr As String
+        regBoundID = UCase$(Trim$(GetSetting(REG_APP, REG_SEC, "BoundDeviceID", "")))
+        regActKey = UCase$(Trim$(GetSetting(REG_APP, REG_SEC, "ActivatedKey", "")))
+        regExpStr = Trim$(GetSetting(REG_APP, REG_SEC, "LicenseExpiry", ""))
+        If regBoundID = UCase$(devID) And regActKey <> "" And IsValidYYYYMMDD(regExpStr) Then
+            boundID = regBoundID
+            actKey = regActKey
+            expStr = regExpStr
+        End If
+    End If
+
+    If Len(actKey) = 24 And Left$(actKey, 3) = "BX-" And Mid$(actKey, 12, 2) = "-S" And IsValidYYYYMMDD(expStr) Then
+        If IsNumeric(Mid$(actKey, 14, 2)) Then
+            keySeq = CLng(Mid$(actKey, 14, 2))
+            If actKey = ComputeActivationKey(devID, expStr, keySeq) And keySeq >= maxSeq Then
+                If todayStr <= expStr And (boundID = "" Or boundID = UCase$(devID)) Then
+                    IsSubscriptionActive = True
+                    Exit Function
+                End If
+            End If
+        End If
+    End If
+
+    regTrialExp = Trim$(GetSetting(REG_APP, REG_SEC, "TrialExpiry", ""))
+    trialExp = ""
+    If actKey = "TRIAL" And boundID = UCase$(devID) And IsValidYYYYMMDD(expStr) Then
+        trialExp = expStr
+    ElseIf IsValidYYYYMMDD(regTrialExp) Then
+        trialExp = regTrialExp
+    End If
+    If trialExp <> "" And todayStr <= trialExp Then
+        IsSubscriptionActive = True
+        Exit Function
+    End If
+
+FailClosed:
+    On Error Resume Next
+    SetWorkSheetsVisibility False
+    ThisWorkbook.Worksheets("Activation").Visible = xlSheetVisible
+    ThisWorkbook.Worksheets("Activation").Activate
+    If showPrompt Then
+        MsgBox "Active subscription required (or license expired)." & vbCrLf & _
+               "Please activate BuildX OTM PRO v3.5.0 on the Activation tab.", _
+               vbExclamation, "Subscription Required"
+    End If
+    IsSubscriptionActive = False
+End Function
 
 Private Sub UpdateActivationUI(ByVal devID As String, ByVal statusText As String, ByVal expStr As String)
     Dim wsAct As Worksheet
@@ -234,7 +318,7 @@ Public Sub CheckLicenseOnOpen()
                     SaveSetting REG_APP, REG_SEC, "LicenseExpiry", expStr
                     SetWorkSheetsVisibility True
                     UpdateActivationUI devID, "ACTIVE (PRO)", expStr
-                    ThisWorkbook.Worksheets("Data Sheet").Activate
+                    ThisWorkbook.Worksheets("Dashboard").Activate
                     GoTo CleanExit
                 Else
                     SetWorkSheetsVisibility False
@@ -267,7 +351,7 @@ Public Sub CheckLicenseOnOpen()
             SaveSetting REG_APP, REG_SEC, "LastDate", todayStr
             SetWorkSheetsVisibility True
             UpdateActivationUI devID, "FREE TRIAL (ACTIVE)", trialExp
-            ThisWorkbook.Worksheets("Data Sheet").Activate
+            ThisWorkbook.Worksheets("Dashboard").Activate
             GoTo CleanExit
         Else
             SetWorkSheetsVisibility False
@@ -331,7 +415,7 @@ Public Sub StartFreeTrial()
 
     SetWorkSheetsVisibility True
     UpdateActivationUI devID, "FREE TRIAL (ACTIVE)", trialExpiry
-    ThisWorkbook.Worksheets("Data Sheet").Activate
+    ThisWorkbook.Worksheets("Dashboard").Activate
     If Not ThisWorkbook.ReadOnly Then ThisWorkbook.Save
 
     MsgBox "10-Day Free Trial Activated!" & vbCrLf & _
@@ -419,10 +503,10 @@ Public Sub ActivateLicense()
 
     SetWorkSheetsVisibility True
     UpdateActivationUI devID, "ACTIVE (PRO)", yyyymmdd
-    ThisWorkbook.Worksheets("Data Sheet").Activate
+    ThisWorkbook.Worksheets("Dashboard").Activate
     If Not ThisWorkbook.ReadOnly Then ThisWorkbook.Save
 
-    MsgBox "BuildX OTM PRO v3.4 Activated! (Key Seq: S" & Right$("00" & CStr(newSeq), 2) & ")" & vbCrLf & _
+    MsgBox "BuildX OTM PRO v3.5.0 Activated! (Key Seq: S" & Right$("00" & CStr(newSeq), 2) & ")" & vbCrLf & _
            "Valid until: " & Format$(ParseYYYYMMDD(yyyymmdd), "dd-mmm-yyyy"), _
            vbInformation, "Activation Successful"
     Exit Sub

@@ -58,16 +58,21 @@ Private Sub ReportPdfResult(ByVal savePath As String)
 End Sub
 
 '-----------------------------------------------------------------------------
-' 1. Export Dashboard PDF (<300 KB Vector)
+' 1. Export Evaluation Result PDF (<300 KB Vector)
 '-----------------------------------------------------------------------------
 Public Sub ExportDashboardPDF()
+    ExportEvaluationResultPDF
+End Sub
+
+Public Sub ExportEvaluationResultPDF()
+    If Not modBuildX_License.IsSubscriptionActive(True) Then Exit Sub
     Dim wsDash As Worksheet, wsData As Worksheet
     Dim tid As String, defaultPath As String
     Dim savePath As Variant
     Dim wasVis As XlSheetVisibility
 
     On Error GoTo ErrHandler
-    Set wsDash = ThisWorkbook.Worksheets("Dashboard")
+    Set wsDash = ThisWorkbook.Worksheets("Evaluation Result")
     Set wsData = ThisWorkbook.Worksheets("Data Sheet")
 
     tid = SanitizeFilePart(CStr(wsData.Range("C3").Value))
@@ -80,7 +85,7 @@ Public Sub ExportDashboardPDF()
     savePath = Application.GetSaveAsFilename( _
         InitialFileName:=defaultPath, _
         FileFilter:="PDF Files (*.pdf), *.pdf", _
-        Title:="Export Dashboard PDF (<300 KB)")
+        Title:="Export Evaluation Result PDF (<300 KB)")
     If VarType(savePath) = vbBoolean And savePath = False Then Exit Sub
 
     Application.ScreenUpdating = False
@@ -90,7 +95,7 @@ Public Sub ExportDashboardPDF()
     With wsDash.PageSetup
         .PaperSize = xlPaperA4
         .Orientation = xlLandscape
-        .PrintArea = "$A$1:$H$42"
+        .PrintArea = "$A$1:$H$40"
         .Zoom = False
         .FitToPagesWide = 1
         .FitToPagesTall = 1
@@ -122,6 +127,7 @@ End Sub
 ' 2. Export Data Sheet PDF (<300 KB Vector, Hides Trailing Blank Rows)
 '-----------------------------------------------------------------------------
 Public Sub ExportDataSheetPDF()
+    If Not modBuildX_License.IsSubscriptionActive(True) Then Exit Sub
     Dim wsData As Worksheet
     Dim tid As String, defaultPath As String
     Dim savePath As Variant
@@ -157,6 +163,8 @@ Public Sub ExportDataSheetPDF()
     Next r
 
     SafeUnprotectData wsData
+    modBuildX_OTM.ApplyDataSheetInputHighlight False
+    SafeUnprotectData wsData
     wsData.Rows("11:260").Hidden = False
     If lastPopRow < 260 Then
         wsData.Rows((lastPopRow + 1) & ":260").Hidden = True
@@ -187,6 +195,7 @@ CleanExit:
     On Error Resume Next
     If Not wsData Is Nothing Then
         wsData.Rows("11:260").Hidden = False
+        modBuildX_OTM.ApplyDataSheetInputHighlight True
         SafeProtectData wsData, True
         wsData.Visible = wasVis
     End If

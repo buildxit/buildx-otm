@@ -23,7 +23,14 @@ Private Sub Workbook_Open()
     End If
 
     modBuildX_License.CheckLicenseOnOpen
+    modBuildX_OTM.ApplyDataSheetInputHighlight True
     modBuildX_Updater.CheckForUpdatesOnEntry
+End Sub
+
+Private Sub Workbook_BeforePrint(Cancel As Boolean)
+    On Error Resume Next
+    modBuildX_OTM.ApplyDataSheetInputHighlight False
+    Application.OnTime Now, "'" & Me.Name & "'!modBuildX_OTM.RestoreDataSheetInputHighlight"
 End Sub
 
 Private Sub Workbook_Activate()
@@ -33,6 +40,10 @@ Private Sub Workbook_Activate()
 End Sub
 
 Private Sub Workbook_SheetActivate(ByVal Sh As Object)
+    If Sh.Name = "Dashboard" Or Sh.Name = "Evaluation Result" Or Sh.Name = "Data Sheet" Or Sh.Name = "Saved Tenders" Or Sh.Name = "Database" Then
+        If Not modBuildX_License.IsSubscriptionActive(False) Then Exit Sub
+    End If
+    modBuildX_OTM.ApplyBuildXNavTheme Sh.Name
     If Not modBuildX_AppMode.DevModeUI Then
         modBuildX_AppMode.ApplySheetAppView
     End If

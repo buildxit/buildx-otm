@@ -26,7 +26,7 @@ Public Sub EnableAppMode()
     Application.ExecuteExcel4Macro "SHOW.TOOLBAR(""Ribbon"", False)"
     Application.DisplayFormulaBar = False
     Application.DisplayStatusBar = False
-    Application.Caption = "BuildX OTM Tender Evaluation PRO v3.4"
+    Application.Caption = "BuildX OTM Tender Evaluation PRO v3.5.0"
     ApplySheetAppView
     Application.OnKey "^+d", "modBuildX_AppMode.ToggleDevExcelUI"
     On Error GoTo 0

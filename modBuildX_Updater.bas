@@ -3,7 +3,7 @@ Option Explicit
 
 Public Const GITHUB_REPO_OWNER As String = "buildxit"
 Public Const GITHUB_REPO_NAME As String = "buildx-otm"
-Public Const APP_VERSION As String = "3.4.0"
+Public Const APP_VERSION As String = "3.5.0"
 Public Const VERSION_JSON_URL As String = "https://raw.githubusercontent.com/buildxit/buildx-otm/main/version.json"
 Public Const LATEST_DOWNLOAD_URL As String = "https://github.com/buildxit/buildx-otm/releases/latest/download/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm"
 Private Const SHEET_PW As String = "S@3700"

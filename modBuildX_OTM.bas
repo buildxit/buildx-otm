@@ -20,6 +20,36 @@ Private Sub SafeProtect(ByVal ws As Worksheet, Optional ByVal allowFilter As Boo
     On Error GoTo 0
 End Sub
 
+Public Sub ApplyDataSheetInputHighlight(ByVal showHighlight As Boolean)
+    Dim wsData As Worksheet
+    Dim rngInputs As Range
+
+    On Error GoTo CleanExit
+    Set wsData = ThisWorkbook.Worksheets("Data Sheet")
+    SafeUnprotect wsData
+
+    Set rngInputs = Application.Union( _
+        wsData.Range("C3:E6"), _
+        wsData.Range("B11:C260"), _
+        wsData.Range("E11:E260") _
+    )
+
+    If showHighlight Then
+        rngInputs.Interior.Color = RGB(239, 246, 255) ' Soft Light Minimal #EFF6FF
+    Else
+        rngInputs.Interior.ColorIndex = xlNone
+    End If
+
+CleanExit:
+    On Error Resume Next
+    If Not wsData Is Nothing Then SafeProtect wsData, True
+End Sub
+
+Public Sub RestoreDataSheetInputHighlight()
+    On Error Resume Next
+    ApplyDataSheetInputHighlight True
+End Sub
+
 '-----------------------------------------------------------------------------
 ' Helper: Refresh Saved Tenders Directory on Saved Tenders Sheet (A8:H107)
 '-----------------------------------------------------------------------------
@@ -75,6 +105,7 @@ End Sub
 ' 1. Save or Update Current Tender in Database
 '-----------------------------------------------------------------------------
 Public Sub SaveOrUpdateTender()
+    If Not modBuildX_License.IsSubscriptionActive(True) Then Exit Sub
     Dim wsData As Worksheet
     Dim wsDash As Worksheet
     Dim wsDB As Worksheet
@@ -88,7 +119,7 @@ Public Sub SaveOrUpdateTender()
     Application.ScreenUpdating = False
 
     Set wsData = ThisWorkbook.Worksheets("Data Sheet")
-    Set wsDash = ThisWorkbook.Worksheets("Dashboard")
+    Set wsDash = ThisWorkbook.Worksheets("Evaluation Result")
     Set wsDB = ThisWorkbook.Worksheets("Database")
 
     tenderID = Trim(CStr(wsData.Range("C3").Value))
@@ -241,6 +272,7 @@ Public Sub LoadTenderByID(ByVal tenderID As String)
     Next r
 
     Application.Calculate
+    ApplyDataSheetInputHighlight True
     SafeProtect wsData, True
     wsData.Activate
     wsData.Range("A1").Select
@@ -286,6 +318,7 @@ End Sub
 ' 3. Start New Blank Tender (Clears Data Sheet and switches to Data Sheet!C3)
 '-----------------------------------------------------------------------------
 Public Sub NewBlankTender()
+    If Not modBuildX_License.IsSubscriptionActive(True) Then Exit Sub
     Dim wsData As Worksheet
     Dim resp As VbMsgBoxResult
 
@@ -304,6 +337,7 @@ Public Sub NewBlankTender()
     wsData.Range("B11:C260").ClearContents
     wsData.Range("E11:E260").ClearContents
     Application.Calculate
+    ApplyDataSheetInputHighlight True
     SafeProtect wsData, True
 
     wsData.Activate
@@ -328,6 +362,7 @@ Public Sub ResetDataSheetInputs()
 End Sub
 
 Public Sub ResetDataSheetInputsCore(Optional ByVal silentMode As Boolean = False)
+    If Not modBuildX_License.IsSubscriptionActive(Not silentMode) Then Exit Sub
     Dim wsData As Worksheet
     Dim rngTarget As Range
     Dim cell As Range
@@ -339,17 +374,24 @@ Public Sub ResetDataSheetInputsCore(Optional ByVal silentMode As Boolean = False
 
     ' Clear ONLY editable user-input cells where HasFormula = False (never formulas, headers, or Saved Tenders)
     Set rngTarget = Application.Union( _
-        wsData.Range("C3:C6"), _
+        wsData.Range("C3:E6"), _
         wsData.Range("B11:C260"), _
         wsData.Range("E11:E260") _
     )
     For Each cell In rngTarget.Cells
         If Not cell.HasFormula Then
-            cell.ClearContents
+            If cell.MergeCells Then
+                If cell.Address = cell.MergeArea.Cells(1, 1).Address Then
+                    cell.MergeArea.ClearContents
+                End If
+            Else
+                cell.ClearContents
+            End If
         End If
     Next cell
 
     Application.Calculate
+    ApplyDataSheetInputHighlight True
     SafeProtect wsData, True
     If wsData.Visible = xlSheetVisible Then
         wsData.Activate
@@ -441,6 +483,7 @@ End Sub
 ' 5. Ultra-Fast e-GP Opening Report PDF Auto-Import (<1s Python + Quick-Paste Fallback)
 '-----------------------------------------------------------------------------
 Public Sub ImportOpeningPDF()
+    If Not modBuildX_License.IsSubscriptionActive(True) Then Exit Sub
     Dim fd As FileDialog
     Dim pdfPath As String
 
@@ -496,6 +539,7 @@ Public Function ImportOpeningPDFCore(ByVal pdfPath As String, Optional ByVal sil
     End If
 
     Application.Calculate
+    ApplyDataSheetInputHighlight True
     SafeProtect wsData, True
     wsData.Activate
     wsData.Range("A1").Select
@@ -656,7 +700,12 @@ Private Function ExtractPdfTextViaPython(ByVal pdfPath As String, ByRef outText 
     ts.WriteLine "                gap = 28 if ifs > 16 else 16"
     ts.WriteLine "                if px is not None and ix - px > gap: s += ' | '"
     ts.WriteLine "                s += it; px = ix"
-    ts.WriteLine "            out.append(s.strip())"
+    ts.WriteLine "            s = s.strip()"
+    ts.WriteLine "            s = re.sub(r'^(\d{1,3})([A-Za-z])', r'\1 | \2', s)"
+    ts.WriteLine "            s = re.sub(r'([A-Za-z\)\.])(\d{4,}\.\d+)', r'\1 | \2', s)"
+    ts.WriteLine "            for _ in range(2):"
+    ts.WriteLine "                s = re.sub(r'(\d+\.\d{1,3})(\d+\.\d{1,3})', r'\1 | \2', s)"
+    ts.WriteLine "            out.append(s)"
     ts.WriteLine "    return '\n'.join(out)"
     ts.WriteLine "txt = try_libs()"
     ts.WriteLine "if not txt or len(txt.strip()) < 40: txt = pure_pdf()"
@@ -708,12 +757,12 @@ Private Function ParseAndPopulateOpeningReport(ByVal docText As String, ByVal ws
     tenderID = ExtractTenderID(norm)
     workDesc = ExtractLotDescription(lines)
 
-    ' Primary path: Standard Opening Report 2 (multi-column financial table, minNums = 3)
-    ExtractBiddersFromLines lines, 3, names, amts, importedCount
+    ' Primary path: Header-driven column mapping (7-col with (7) or 3-col TOR2)
+    ExtractBiddersFromLines lines, True, names, amts, importedCount
 
-    ' Fallback path: TOR2 format (3-column Name + Quoted Amount, repeating S. No, minNums = 1)
+    ' Fallback path: Relaxed multi-column / single-amount if header lacked (7) marker
     If importedCount = 0 Then
-        ExtractBiddersFromLines lines, 1, names, amts, importedCount
+        ExtractBiddersFromLines lines, False, names, amts, importedCount
     End If
 
     If importedCount = 0 Then Exit Function
@@ -722,7 +771,17 @@ Private Function ParseAndPopulateOpeningReport(ByVal docText As String, ByVal ws
     wsData.Range("B11:C260").ClearContents
     wsData.Range("E11:E260").ClearContents
     If tenderID <> "" Then wsData.Range("C3").Value = tenderID
-    If workDesc <> "" Then wsData.Range("C4").Value = workDesc
+    If workDesc <> "" Then
+        wsData.Range("C4").Value = workDesc
+        wsData.Range("C4:E4").WrapText = True
+        If Len(workDesc) > 120 Then
+            wsData.Rows(4).RowHeight = 48
+        ElseIf Len(workDesc) > 55 Then
+            wsData.Rows(4).RowHeight = 36
+        Else
+            wsData.Rows(4).RowHeight = 24
+        End If
+    End If
 
     targetRow = 11
     For i = 1 To importedCount
@@ -733,20 +792,24 @@ Private Function ParseAndPopulateOpeningReport(ByVal docText As String, ByVal ws
     Next i
 
     EnsureDataSheetLessAboveFormulas wsData
+    ApplyDataSheetInputHighlight True
     ParseAndPopulateOpeningReport = True
 End Function
 
-Private Sub ExtractBiddersFromLines(ByRef lines() As String, ByVal minNums As Long, _
+Private Sub ExtractBiddersFromLines(ByRef lines() As String, ByVal strictHeader As Boolean, _
                                     ByRef names() As String, ByRef amts() As Double, _
                                     ByRef importedCount As Long)
     Dim i As Long, sNo As Long
     Dim ln As String, cont As String
-    Dim inOpeningTbl As Boolean
+    Dim inOpeningTbl As Boolean, hasCol7Header As Boolean
+    Dim minNums As Long
     Dim curName As String, curAmt As Double
     Dim rowName As String, rowAmt As Double
 
     importedCount = 0
     inOpeningTbl = False
+    hasCol7Header = False
+    minNums = 1
     curName = ""
     curAmt = 0
 
@@ -758,6 +821,10 @@ Private Sub ExtractBiddersFromLines(ByRef lines() As String, ByVal minNums As Lo
             If InStr(1, ln, "Opening Report Header", vbTextCompare) > 0 Or _
                InStr(1, ln, "with Discount and", vbTextCompare) > 0 Then
                 inOpeningTbl = True
+                If InStr(1, ln, "with Discount and", vbTextCompare) > 0 Or InStr(1, ln, "(7)", vbTextCompare) > 0 Then
+                    hasCol7Header = True
+                    If strictHeader Then minNums = 3
+                End If
             End If
             GoTo NextLine
         End If
@@ -766,19 +833,27 @@ Private Sub ExtractBiddersFromLines(ByRef lines() As String, ByVal minNums As Lo
             Exit For
         End If
 
-        If IsOpeningHeaderLine(ln) Then GoTo NextLine
+        If IsOpeningHeaderLine(ln) Then
+            If InStr(1, ln, "(7)", vbTextCompare) > 0 Or InStr(1, ln, "with Discount and", vbTextCompare) > 0 Then
+                hasCol7Header = True
+                If strictHeader Then minNums = 3
+            End If
+            GoTo NextLine
+        End If
 
-        If TryParseBidderRowStart(ln, minNums, sNo, rowName, rowAmt) Then
+        If IsNoiseLine(ln) Then GoTo NextLine
+
+        If TryParseBidderRowStart(ln, minNums, hasCol7Header, sNo, rowName, rowAmt) Then
             If curName <> "" And curAmt > 0 And importedCount < 250 Then
                 importedCount = importedCount + 1
-                names(importedCount) = NormalizeSpaces(curName)
+                names(importedCount) = SanitizeBidderName(curName)
                 amts(importedCount) = curAmt
             End If
             curName = rowName
             curAmt = rowAmt
         ElseIf curName <> "" Then
-            cont = NormalizeSpaces(Replace(ln, "|", " "))
-            If cont <> "" And Not IsPurelyNumericOrSymbols(cont) Then
+            cont = SanitizeBidderName(Replace(ln, "|", " "))
+            If cont <> "" And Not IsPurelyNumericOrSymbols(cont) And Not IsNoiseLine(cont) Then
                 curName = curName & " " & cont
             End If
         End If
@@ -788,7 +863,7 @@ NextLine:
 
     If curName <> "" And curAmt > 0 And importedCount < 250 Then
         importedCount = importedCount + 1
-        names(importedCount) = NormalizeSpaces(curName)
+        names(importedCount) = SanitizeBidderName(curName)
         amts(importedCount) = curAmt
     End If
 End Sub
@@ -812,13 +887,86 @@ Private Function IsOpeningHeaderLine(ByVal ln As String) As Boolean
     End If
 End Function
 
+Private Function IsNoiseLine(ByVal ln As String) As Boolean
+    Dim u As String, i As Long, ch As String, hasAlnum As Boolean
+    u = LCase$(Trim$(ln))
+    If u = "" Then IsNoiseLine = True: Exit Function
+    If InStr(u, "tender opening report") > 0 Or InStr(u, "page ") > 0 And InStr(u, " of ") > 0 Then
+        IsNoiseLine = True: Exit Function
+    End If
+    If InStr(u, "generated by") > 0 Or InStr(u, "printed on") > 0 Then
+        IsNoiseLine = True: Exit Function
+    End If
+    hasAlnum = False
+    For i = 1 To Len(u)
+        ch = Mid$(u, i, 1)
+        If (ch >= "a" And ch <= "z") Or (ch >= "0" And ch <= "9") Then
+            hasAlnum = True
+            Exit For
+        End If
+    Next i
+    If Not hasAlnum Then IsNoiseLine = True
+End Function
+
+Private Function SanitizeBidderName(ByVal s As String) As String
+    s = NormalizeSpaces(s)
+    Do While Left$(s, 1) = "|" Or Left$(s, 1) = "-" Or Left$(s, 1) = "."
+        s = Trim$(Mid$(s, 2))
+    Loop
+    Do While Right$(s, 1) = "|"
+        s = Trim$(Left$(s, Len(s) - 1))
+    Loop
+    SanitizeBidderName = NormalizeSpaces(s)
+End Function
+
 Private Function TryParseBidderRowStart(ByVal ln As String, ByVal minNums As Long, _
+                                        ByVal hasCol7Header As Boolean, _
                                         ByRef sNo As Long, ByRef bidderName As String, _
                                         ByRef amtOut As Double) As Boolean
-    Dim cleanLn As String, toks() As String
-    Dim numIdx() As Long, numCount As Long
-    Dim i As Long, firstNumIdx As Long
+    Dim cols() As String, toks() As String
+    Dim numVals() As Double, numCount As Long
+    Dim i As Long, firstNumCol As Long, nameEndIdx As Long
+    Dim cleanLn As String, cTxt As String, v As Double
 
+    ' 1. Prefer pipe-delimited column mapping (S. No | Name of Tenderer (2) | ... | Quoted Amount (7)/(3))
+    If InStr(ln, "|") > 0 Then
+        cols = Split(ln, "|")
+        If UBound(cols) >= 2 Then
+            If IsIntegerToken(NormalizeSpaces(cols(0)), sNo) Then
+                If sNo >= 1 And sNo <= 999 Then
+                    ReDim numVals(0 To UBound(cols))
+                    numCount = 0
+                    firstNumCol = -1
+                    For i = 1 To UBound(cols)
+                        cTxt = NormalizeSpaces(cols(i))
+                        v = ParseCleanCurrencyCell(cTxt)
+                        If v > 0 Then
+                            If firstNumCol = -1 Then firstNumCol = i
+                            numVals(numCount) = v
+                            numCount = numCount + 1
+                        End If
+                    Next i
+                    If numCount >= minNums And firstNumCol > 1 Then
+                        amtOut = numVals(numCount - 1)
+                        If amtOut <= 100 And numCount >= 2 Then amtOut = numVals(0)
+                        If amtOut > 100 Then
+                            bidderName = ""
+                            For i = 1 To firstNumCol - 1
+                                bidderName = bidderName & " " & NormalizeSpaces(cols(i))
+                            Next i
+                            bidderName = SanitizeBidderName(bidderName)
+                            If bidderName <> "" And Not IsPurelyNumericOrSymbols(bidderName) Then
+                                TryParseBidderRowStart = True
+                                Exit Function
+                            End If
+                        End If
+                    End If
+                End If
+            End If
+        End If
+    End If
+
+    ' 2. Fallback token-based mapping (for plain/pasted text without pipe delimiters)
     cleanLn = NormalizeSpaces(Replace(ln, "|", " "))
     If cleanLn = "" Then Exit Function
     toks = Split(cleanLn, " ")
@@ -827,31 +975,49 @@ Private Function TryParseBidderRowStart(ByVal ln As String, ByVal minNums As Lon
     If Not IsIntegerToken(toks(0), sNo) Then Exit Function
     If sNo < 1 Or sNo > 999 Then Exit Function
 
+    ReDim numVals(0 To UBound(toks))
+    Dim numIdx() As Long
     ReDim numIdx(0 To UBound(toks))
     numCount = 0
     For i = 1 To UBound(toks)
         If IsDecimalToken(toks(i)) Then
             numIdx(numCount) = i
+            numVals(numCount) = ParseAmount(toks(i))
             numCount = numCount + 1
         End If
     Next i
 
     If numCount < minNums Then Exit Function
 
-    firstNumIdx = numIdx(0)
-    If firstNumIdx <= 1 Then Exit Function
+    nameEndIdx = numIdx(0)
+    If nameEndIdx <= 1 Then Exit Function
 
-    amtOut = ParseAmount(toks(numIdx(numCount - 1)))
+    amtOut = numVals(numCount - 1)
+    If amtOut <= 100 And numCount >= 2 Then amtOut = numVals(0)
     If amtOut <= 100 Then Exit Function
 
     bidderName = ""
-    For i = 1 To firstNumIdx - 1
+    For i = 1 To nameEndIdx - 1
         bidderName = bidderName & " " & toks(i)
     Next i
-    bidderName = Trim$(bidderName)
-    If bidderName = "" Then Exit Function
+    bidderName = SanitizeBidderName(bidderName)
+    If bidderName = "" Or IsPurelyNumericOrSymbols(bidderName) Then Exit Function
 
     TryParseBidderRowStart = True
+End Function
+
+Private Function ParseCleanCurrencyCell(ByVal txt As String) As Double
+    Dim s As String
+    s = NormalizeSpaces(txt)
+    If s = "" Then Exit Function
+    s = Replace$(s, "BDT", "", , , vbTextCompare)
+    s = Replace$(s, "Tk.", "", , , vbTextCompare)
+    s = Replace$(s, "Tk", "", , , vbTextCompare)
+    s = Replace$(s, ",", "")
+    s = NormalizeSpaces(s)
+    If IsDecimalToken(s) Then
+        ParseCleanCurrencyCell = ParseAmount(s)
+    End If
 End Function
 
 Private Function IsIntegerToken(ByVal tok As String, ByRef valOut As Long) As Boolean
@@ -981,43 +1147,116 @@ NextLotLn:
 End Function
 
 '-----------------------------------------------------------------------------
-' App Navigation Macros (5-Button Tab-Free Desktop Experience)
+' App Navigation Macros (Unified BuildX Brand Active-State Styling)
 '-----------------------------------------------------------------------------
-Public Sub NavToDashboard()
+Public Sub ApplyBuildXNavTheme(ByVal targetSheetName As String)
+    Dim ws As Worksheet, wsHub As Worksheet
+    Dim shp As Shape
+    Dim activeTopBtn As String, activeHubBtn As String
+    Dim allowFilter As Boolean
+
+    On Error GoTo CleanExit
+    Select Case targetSheetName
+        Case "Dashboard": activeTopBtn = "btnNav_Dashboard": activeHubBtn = ""
+        Case "Evaluation Result": activeTopBtn = "btnNav_EvalResult": activeHubBtn = "btnHub_EvalResult"
+        Case "Data Sheet": activeTopBtn = "btnNav_Data_Sheet": activeHubBtn = "btnHub_DataSheet"
+        Case "Saved Tenders": activeTopBtn = "btnNav_Saved_Tenders": activeHubBtn = "btnHub_Saved"
+        Case "Activation": activeTopBtn = "btnNav_Activation": activeHubBtn = "btnHub_License"
+        Case "About Us": activeTopBtn = "btnNav_About_Us": activeHubBtn = "btnHub_About"
+        Case Else: Exit Sub
+    End Select
+
+    Set ws = ThisWorkbook.Worksheets(targetSheetName)
+    allowFilter = (targetSheetName = "Data Sheet" Or targetSheetName = "Saved Tenders")
+    SafeUnprotect ws
+    For Each shp In ws.Shapes
+        If shp.Name Like "btnNav_*" Or shp.Name = "btnCheckUpdates" Then
+            StyleNavShape shp, (shp.Name = activeTopBtn)
+        End If
+    Next shp
+    SafeProtect ws, allowFilter
+
+    If activeHubBtn <> "" Then
+        Set wsHub = ThisWorkbook.Worksheets("Dashboard")
+        SafeUnprotect wsHub
+        For Each shp In wsHub.Shapes
+            If shp.Name Like "btnHub_*" Then
+                StyleNavShape shp, (shp.Name = activeHubBtn)
+            End If
+        Next shp
+        SafeProtect wsHub, False
+    End If
+
+CleanExit:
+    On Error GoTo 0
+End Sub
+
+Private Sub StyleNavShape(ByVal shp As Shape, ByVal isActive As Boolean)
     On Error Resume Next
-    If ThisWorkbook.Worksheets("Dashboard").Visible = xlSheetVisible Then
-        ThisWorkbook.Worksheets("Dashboard").Activate
-        ThisWorkbook.Worksheets("Dashboard").Range("A1").Select
-        modBuildX_AppMode.ApplySheetAppView ActiveSheet
+    shp.Fill.Visible = msoTrue
+    shp.Fill.Solid
+    shp.Line.Visible = msoTrue
+    shp.Line.Weight = 1
+    If isActive Then
+        shp.Fill.ForeColor.RGB = RGB(234, 88, 12)   ' BuildX Brand Orange #EA580C
+        shp.Line.ForeColor.RGB = RGB(234, 88, 12)
+        shp.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = RGB(255, 255, 255)
     Else
-        MsgBox "Please activate your license or start the 10-Day Free Trial first.", _
-               vbInformation, "Activation Required"
+        shp.Fill.ForeColor.RGB = RGB(255, 255, 255) ' Clean Light Neutral #FFFFFF
+        shp.Line.ForeColor.RGB = RGB(203, 213, 225) ' #CBD5E1
+        shp.TextFrame2.TextRange.Font.Fill.ForeColor.RGB = RGB(15, 23, 42)
     End If
     On Error GoTo 0
 End Sub
 
+Public Sub NavToDashboard()
+    On Error Resume Next
+    If modBuildX_License.IsSubscriptionActive(True) Then
+        ThisWorkbook.Worksheets("Dashboard").Visible = xlSheetVisible
+        ThisWorkbook.Worksheets("Dashboard").Activate
+        ThisWorkbook.Worksheets("Dashboard").Range("A1").Select
+        ApplyBuildXNavTheme "Dashboard"
+        modBuildX_AppMode.ApplySheetAppView ActiveSheet
+    End If
+    On Error GoTo 0
+End Sub
+
+Public Sub NavToEvaluationResult()
+    On Error Resume Next
+    If modBuildX_License.IsSubscriptionActive(True) Then
+        ThisWorkbook.Worksheets("Evaluation Result").Visible = xlSheetVisible
+        ThisWorkbook.Worksheets("Evaluation Result").Activate
+        ThisWorkbook.Worksheets("Evaluation Result").Range("A1").Select
+        ApplyBuildXNavTheme "Evaluation Result"
+        modBuildX_AppMode.ApplySheetAppView ActiveSheet
+    End If
+    On Error GoTo 0
+End Sub
+
+Public Sub ShowEvaluationResult()
+    NavToEvaluationResult
+End Sub
+
 Public Sub NavToDataSheet()
     On Error Resume Next
-    If ThisWorkbook.Worksheets("Data Sheet").Visible = xlSheetVisible Then
+    If modBuildX_License.IsSubscriptionActive(True) Then
+        ThisWorkbook.Worksheets("Data Sheet").Visible = xlSheetVisible
         ThisWorkbook.Worksheets("Data Sheet").Activate
         ThisWorkbook.Worksheets("Data Sheet").Range("A1").Select
+        ApplyBuildXNavTheme "Data Sheet"
         modBuildX_AppMode.ApplySheetAppView ActiveSheet
-    Else
-        MsgBox "Please activate your license or start the 10-Day Free Trial first.", _
-               vbInformation, "Activation Required"
     End If
     On Error GoTo 0
 End Sub
 
 Public Sub NavToSavedTenders()
     On Error Resume Next
-    If ThisWorkbook.Worksheets("Saved Tenders").Visible = xlSheetVisible Then
+    If modBuildX_License.IsSubscriptionActive(True) Then
+        ThisWorkbook.Worksheets("Saved Tenders").Visible = xlSheetVisible
         ThisWorkbook.Worksheets("Saved Tenders").Activate
         ThisWorkbook.Worksheets("Saved Tenders").Range("A8").Select
+        ApplyBuildXNavTheme "Saved Tenders"
         modBuildX_AppMode.ApplySheetAppView ActiveSheet
-    Else
-        MsgBox "Please activate your license or start the 10-Day Free Trial first.", _
-               vbInformation, "Activation Required"
     End If
     On Error GoTo 0
 End Sub
@@ -1029,6 +1268,7 @@ Public Sub NavToActivation()
         .Activate
         .Range("C10").Select
     End With
+    ApplyBuildXNavTheme "Activation"
     modBuildX_AppMode.ApplySheetAppView ActiveSheet
     On Error GoTo 0
 End Sub
@@ -1040,6 +1280,7 @@ Public Sub NavToAboutUs()
         .Activate
         .Range("A1").Select
     End With
+    ApplyBuildXNavTheme "About Us"
     modBuildX_AppMode.ApplySheetAppView ActiveSheet
     On Error GoTo 0
 End Sub
