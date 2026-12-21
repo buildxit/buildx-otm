@@ -176,7 +176,10 @@ Private Sub ExportMigrationWorkbook(ByVal migPath As String)
     wsLicDst.Range("A1:B20").Value = wsLicSrc.Range("A1:B20").Value
 
     Set wsDataSrc = ThisWorkbook.Worksheets("Data Sheet")
-    wsDataDst.Range("A1:A4").Value = wsDataSrc.Range("C3:C6").Value
+    wsDataDst.Range("A1").Value = wsDataSrc.Range("C3").Value
+    wsDataDst.Range("A2").Value = wsDataSrc.Range("C4").Value
+    wsDataDst.Range("A3").Value = wsDataSrc.Range("C5").Value
+    wsDataDst.Range("A4").Value = wsDataSrc.Range("C6").Value
     For r = 11 To 260
         Set cell = wsDataSrc.Cells(r, "B")
         If Not cell.HasFormula Then wsDataDst.Cells(r, "B").Value = cell.Value
@@ -251,7 +254,10 @@ Private Sub WriteDetachedUpdaterVbs(ByVal vbsPath As String, ByVal targetPath As
     ts.WriteLine ""
     ts.WriteLine "Set wsData = wbNew.Worksheets(""Data Sheet"")"
     ts.WriteLine "Unprot wsData"
-    ts.WriteLine "wsData.Range(""C3:C6"").Value = wbMig.Worksheets(""Data"").Range(""A1:A4"").Value"
+    ts.WriteLine "wsData.Range(""C3"").Value = wbMig.Worksheets(""Data"").Range(""A1"").Value"
+    ts.WriteLine "wsData.Range(""C4"").Value = wbMig.Worksheets(""Data"").Range(""A2"").Value"
+    ts.WriteLine "wsData.Range(""C5"").Value = wbMig.Worksheets(""Data"").Range(""A3"").Value"
+    ts.WriteLine "wsData.Range(""C6"").Value = wbMig.Worksheets(""Data"").Range(""A4"").Value"
     ts.WriteLine "wsData.Range(""B11:B260"").Value = wbMig.Worksheets(""Data"").Range(""B11:B260"").Value"
     ts.WriteLine "wsData.Range(""C11:C260"").Value = wbMig.Worksheets(""Data"").Range(""C11:C260"").Value"
     ts.WriteLine "wsData.Range(""E11:E260"").Value = wbMig.Worksheets(""Data"").Range(""E11:E260"").Value"

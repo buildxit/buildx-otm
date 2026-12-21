@@ -77,29 +77,33 @@ def build_release(src_path: str = SRC_XLSM, out_path: str = DIST_XLSM) -> None:
         unprotect_any(ws_db)
         last_db = ws_db.Cells(ws_db.Rows.Count, 1).End(-4162).Row
         if last_db >= 2:
-            ws_db.Rows(f"2:{last_db}").ClearContents
+            ws_db.Rows(f"2:{last_db}").ClearContents()
         protect_std(ws_db, allow_filter=False)
 
         ws_st = wb.Worksheets("Saved Tenders")
         unprotect_any(ws_st)
-        ws_st.Range("A8:H107").ClearContents
+        ws_st.Range("A8:H107").ClearContents()
         protect_std(ws_st, allow_filter=True)
 
-        # 3. Reset LicenseData to clean Master state
+        # 3. Reset LicenseData to clean Master state (no baked-in dev Device ID or key)
         ws_lic = wb.Worksheets("LicenseData")
         unprotect_any(ws_lic)
-        ws_lic.Range("B1:B5").ClearContents
+        ws_lic.Range("B1:B5").ClearContents()
         ws_lic.Range("B10").Value = "buildx"
         ws_lic.Range("B11").Value = "1234"
         ws_lic.Range("B12").Value = 0
         ws_lic.Range("B13").Value = 0
-        ws_lic.Range("B14:B16").ClearContents
+        ws_lic.Range("B14:B16").ClearContents()
         protect_std(ws_lic, allow_filter=False)
 
-        # 4. Clear Activation input cell
+        # 4. Reset Activation UI to clean NOT ACTIVATED state
         ws_act = wb.Worksheets("Activation")
         unprotect_any(ws_act)
-        ws_act.Range("C10").ClearContents
+        ws_act.Range("C5").Value = ""
+        ws_act.Range("C6").Value = "NOT ACTIVATED"
+        ws_act.Range("C7").Value = ""
+        ws_act.Range("C8").Value = ""
+        ws_act.Range("C10").ClearContents()
         protect_std(ws_act, allow_filter=False)
 
         # 5. Recalculate & verify 0 formula errors across all sheets

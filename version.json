@@ -2,5 +2,5 @@
   "version": "3.5.0",
   "download_url": "https://github.com/buildxit/buildx-otm/releases/download/v3.5.0/BuildX_OTM_Tender_Evaluation_PRO_250.xlsm",
   "release_date": "2026-12-21",
-  "changelog": "Wrapped C4:E4 Package/Work Description + BuildX #EA580C active nav"
+  "changelog": "Fix release LicenseData cleanup + merged-cell updater migration"
 }
